@@ -128,12 +128,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @discardableResult
     func copyToClipboard(_ url: URL) -> Bool {
-        guard writeImage(url) else { return false }
-        HistoryStore.shared.add(url)
+        guard writeImage(url) else { return false }  // also proves the file is fully written
+        let copy = HistoryStore.shared.add(url) ?? url
+        // Burst: screenshots taken close together are all pasted with one ⌘V.
+        let group = Burst.shared.add(copy)
+        if group.count > 1 { writeBurst(group) }
         if deleteAfterCopy {
             try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
         }
+        scheduleBurstIndicatorRefresh()
         return true
+    }
+
+    func writeBurst(_ group: [URL]) {
+        if Burst.combineIntoGrid, let png = Burst.gridPNG(group) {
+            _ = writePNG(png)
+        } else if Burst.writeFiles(group) {
+            clipboardProvider = nil
+            flashIcon()
+        }
+    }
+
+    private var burstTimer: Timer?
+    /// Show the burst count now, and clear it once the burst window has passed.
+    func scheduleBurstIndicatorRefresh() {
+        burstTimer?.invalidate()
+        burstTimer = Timer.scheduledTimer(withTimeInterval: Burst.window + 0.2, repeats: false) { [weak self] _ in
+            self?.updateRecordingIndicator()
+        }
     }
 
     /// Puts the image on the clipboard. Also used by the history menu.
@@ -141,8 +163,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// for it, so ScreenClip never keeps a big uncompressed copy of every screenshot in memory.
     func writeImage(_ url: URL) -> Bool {
         if Media.isVideo(url) { return writeFile(url) }
+        guard let png = autoreleasepool(invoking: { ClipboardImage.pngData(from: url) }) else { return false }
+        return writePNG(png)
+    }
+
+    func writePNG(_ png: Data) -> Bool {
         let ok: Bool = autoreleasepool {
-            guard let png = ClipboardImage.pngData(from: url) else { return false }
             let item = NSPasteboardItem()
             item.setData(png, forType: .png)
             let provider = ClipboardImage(png: png)
@@ -213,7 +239,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if recTimer == nil { recTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in tick() } }
         } else {
             recTimer?.invalidate(); recTimer = nil
-            button.title = ""
+            // During a burst, show how many screenshots ⌘V will paste.
+            button.title = Burst.shared.isActive ? " \(Burst.shared.shots.count)" : ""
+            button.imagePosition = .imageLeading
             button.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "ScreenClip")
         }
     }
@@ -242,6 +270,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func toggleRecording() { Recorder.shared.toggle() }
     @objc func toggleRecordingEnabled() { recordingEnabled.toggle() }
+    @objc func toggleBurst() { defaults.set(!Burst.enabled, forKey: "burstEnabled") }
 
     // MARK: Menu
 
@@ -300,6 +329,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let del = item(L("Delete file after copying"), #selector(toggleDeleteAfterCopy))
         del.state = deleteAfterCopy ? .on : .off
         gm.addItem(del)
+        let burst = item(L("Group screenshots taken close together"), #selector(toggleBurst))
+        burst.state = Burst.enabled ? .on : .off
+        gm.addItem(burst)
         let rec = item(L("Record the screen with a shortcut"), #selector(toggleRecordingEnabled))
         rec.state = recordingEnabled ? .on : .off
         gm.addItem(rec)

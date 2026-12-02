@@ -44,7 +44,8 @@ final class HistoryStore: ObservableObject {
     }
 
     /// Keeps a private copy so the history survives even if the original is deleted.
-    func add(_ source: URL) {
+    @discardableResult
+    func add(_ source: URL) -> URL? {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
         let kind = Media.isVideo(source) ? "Screen Recording" : "Screenshot"
@@ -55,11 +56,12 @@ final class HistoryStore: ObservableObject {
         }
         // Videos are big: a hard link keeps them in the history without using any extra disk space.
         let linked = Media.isVideo(source) && (try? FileManager.default.linkItem(at: source, to: dest)) != nil
-        guard linked || (try? FileManager.default.copyItem(at: source, to: dest)) != nil else { return }
+        guard linked || (try? FileManager.default.copyItem(at: source, to: dest)) != nil else { return nil }
         Self.setOriginal(source, of: dest)
         reload()
         for old in shots.dropFirst(Self.maxItems) { try? FileManager.default.removeItem(at: old.url) }
         if shots.count > Self.maxItems { reload() }
+        return dest
     }
 
     // MARK: Deleting (history copy + the original screenshot file)

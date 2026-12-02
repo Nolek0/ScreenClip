@@ -24,6 +24,7 @@ ScreenClip is a tiny macOS app that runs quietly in the background. It has no Do
 | | Feature | Details |
 |---|---|---|
 | 📋 | **Auto-copy** | Every screenshot (⌘⇧3, ⌘⇧4, ⌘⇧5) goes straight to the clipboard. |
+| 📚 | **Burst mode** | Take several screenshots less than 8 seconds apart and one ⌘V pastes them all, or as a single grid image. |
 | 🎥 | **Screen recording** | Press **⌘⇧7** to start recording the screen, again to stop. The video goes to your clipboard (paste it with ⌘V) and to the history. |
 | 🕘 | **History** | A submenu shows your last 30 screenshots with a large preview. Click one to copy it again, or right-click it to AirDrop it, show it in Finder, open or delete it. |
 | ⚡ | **Thumbnail on/off** | Show or hide the macOS corner thumbnail. Hiding it makes copying instant (it delays saving by about 5 seconds). |
@@ -68,6 +69,18 @@ You only install ScreenClip once. When a new version is out, the menu shows **Up
 2. The 📷 icon in the menu bar briefly turns into a ✅.
 3. Paste with **⌘V**.
 
+### Burst mode
+
+Taking several screenshots in a row (thumbnails, a conversation, a series of slides)?
+
+1. Take them less than **8 seconds** apart. The menu bar icon shows how many are grouped (`📷 3`).
+2. Press **⌘V** once: they're all pasted at once, in order, in Discord, Messages, Mail, Slack, Finder…
+3. Wait more than 8 seconds and the next screenshot starts a new group.
+
+- Turn on **Combine into one image** to paste them as a single image, side by side in a grid.
+- Apps that only accept one image get the first screenshot of the burst.
+- Settings › General › **Burst**: on/off, delay (3–20 s), grid.
+
 ### Screen recording
 
 1. Press **⌘⇧7**. Recording starts right away and the menu bar icon turns into a red dot with a timer (`● 0:12`).
@@ -97,6 +110,7 @@ Folder: Desktop
      Copy screenshots automatically
      Show screenshot thumbnail
      Delete file after copying
+     Group screenshots taken close together
      Record the screen with a shortcut
      Launch at login
 ⚙ Settings…                     ⌘,
@@ -113,7 +127,7 @@ Open **Settings…** from the menu (or open ScreenClip again from your Applicati
 
 | Tab | Options |
 |---|---|
-| **General** | Language · Copy screenshots automatically · Show screenshot thumbnail · Delete file after copying · Screenshot folder · Screen recording on/off and shortcut · Launch at login |
+| **General** | Language · Copy screenshots automatically · Show screenshot thumbnail · Delete file after copying · Screenshot folder · Burst (on/off, delay, grid) · Screen recording on/off and shortcut · Launch at login |
 | **History** | Click to copy (off: opens in Preview) · Screenshots shown in the menu (10–50) · Saved screenshot count · Skip Trash when clearing · Clear History |
 | **Updates** | Current version · Check Now · What's new · Update Now · Check automatically at launch |
 | **About** | Version, link to GitHub |
@@ -169,6 +183,7 @@ ScreenClip/
 ├── History.swift           # History storage, thumbnails, preview menu rows
 ├── Settings.swift          # Settings window (SwiftUI)
 ├── Updater.swift           # GitHub Releases update check and self-install
+├── Burst.swift             # Burst mode: grouping, multi-file clipboard, grid
 ├── Recorder.swift          # Screen recording (ScreenCaptureKit + hardware H.264)
 ├── HotKey.swift            # Global recording shortcut
 ├── Localization.swift      # The 10 languages

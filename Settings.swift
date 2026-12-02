@@ -206,6 +206,9 @@ struct GeneralPane: View {
     @AppStorage("enabled") private var enabled = true
     @AppStorage("deleteAfterCopy") private var deleteAfterCopy = false
     @AppStorage("recordingEnabled") private var recordingEnabled = true
+    @AppStorage("burstEnabled") private var burstEnabled = true
+    @AppStorage("burstWindow") private var burstWindow = 8
+    @AppStorage("burstGrid") private var burstGrid = false
     @AppStorage("recordHotkey") private var hotkey = 0
     @State private var showThumb = Prefs.showThumbnail
     @State private var login = Prefs.launchAtLogin
@@ -236,6 +239,19 @@ struct GeneralPane: View {
                         Button(L("Show in Finder")) { NSWorkspace.shared.open(folder) }
                     }
                 }
+            }
+            Section(L("Burst")) {
+                DetailToggle(title: L("Group screenshots taken close together"),
+                             detail: Lf("Screenshots taken less than %d seconds apart are pasted together with one ⌘V.", burstWindow),
+                             isOn: $burstEnabled)
+                Picker(L("Time between screenshots"), selection: $burstWindow) {
+                    ForEach([3, 5, 8, 10, 20], id: \.self) { Text(Lf("%d seconds", $0)).tag($0) }
+                }
+                .disabled(!burstEnabled)
+                DetailToggle(title: L("Combine into one image"),
+                             detail: L("The screenshots are pasted as a single image, side by side in a grid."),
+                             isOn: $burstGrid)
+                    .disabled(!burstEnabled)
             }
             Section(L("Screen Recording")) {
                 DetailToggle(title: L("Record the screen with a shortcut"),
