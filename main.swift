@@ -416,6 +416,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 h.addItem(NSMenuItem(title: L("History"), action: nil, keyEquivalent: ""))  // refilled on open
             }
             Thumbs.cache.removeAllObjects()
+            // Hand the freed preview memory back to macOS right away.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { malloc_zone_pressure_relief(nil, 0) }
             if self.needsRebuild { self.needsRebuild = false; self.rebuildMenu() }
         }
     }
@@ -443,21 +445,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         orig.state = HistoryStore.deleteOriginals ? .on : .off
         menu.addItem(orig)
         menu.addItem(.separator())
-        let header = NSMenuItem(title: clickToCopy ? L("Click a screenshot to copy it") : L("Click a screenshot to open it"),
-                                action: nil, keyEquivalent: "")
-        header.isEnabled = false
-        if #available(macOS 14.4, *) { header.subtitle = L("Right-click for more options") }
-        menu.addItem(header)
+        let selection = HistorySelection()
+        let bar = NSMenuItem()
+        bar.view = SelectionBarView(selection: selection,
+                                    onCopy: { [weak self] in self?.copySelected($0) },
+                                    onDelete: { [weak self] in self?.deleteSelected($0) })
+        menu.addItem(bar)
         let fmt = DateFormatter()
         fmt.locale = Lang.locale
         fmt.dateStyle = .short; fmt.timeStyle = .medium; fmt.doesRelativeDateFormatting = true
-        for shot in store.shots.prefix(historyMenuCount) {
+        let shown = store.shots.prefix(historyMenuCount)
+        selection.shown = shown.map(\.url)
+        for shot in shown {
             let url = shot.url
             let row = NSMenuItem()
-            let view = ShotMenuView(image: Thumbs.load(url), title: fmt.string(from: shot.date), badge: Thumbs.duration(url)) { [weak self] in
+            let view = ShotMenuView(url: url, title: fmt.string(from: shot.date), badge: Thumbs.duration(url)) { [weak self] in
                 self?.historyClicked(url)
             }
             view.actions = shotActions(url)
+            view.url = url
+            view.selection = selection
             row.view = view
             menu.addItem(row)
         }
@@ -483,6 +490,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             HistoryStore.shared.delete(url, permanently: self?.permanentDelete ?? false)
         })
         return list
+    }
+
+    // MARK: Several screenshots selected in History
+
+    /// One ⌘V pastes them all (or the grid, if that burst option is on).
+    func copySelected(_ urls: [URL]) {
+        if urls.count == 1 { _ = writeImage(urls[0]); return }
+        if Burst.combineIntoGrid, !urls.contains(where: Media.isVideo), let png = Burst.gridPNG(urls) {
+            _ = writePNG(png)
+        } else if Burst.writeFiles(urls) {
+            clipboardProvider = nil
+            flashIcon()
+        }
+    }
+
+    func deleteSelected(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        if permanentDelete {
+            NSApp.activate(ignoringOtherApps: true)
+            let a = NSAlert()
+            a.alertStyle = .critical
+            a.messageText = Lf("Permanently delete %d screenshots?", urls.count)
+            a.informativeText = L("They won't go to the Trash. This can't be undone.")
+            a.addButton(withTitle: L("Delete Permanently")).hasDestructiveAction = true
+            a.addButton(withTitle: L("Cancel"))
+            guard a.runModal() == .alertFirstButtonReturn else { return }
+        }
+        HistoryStore.shared.delete(urls, permanently: permanentDelete)
     }
 
     func historyClicked(_ url: URL) {

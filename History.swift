@@ -130,6 +130,17 @@ final class HistoryStore: ObservableObject {
         reload()
     }
 
+    /// Deletes several history items (and their originals if that setting is on).
+    func delete(_ urls: [URL], permanently: Bool) {
+        var index: [Int: [URL]]?
+        for url in urls {
+            if Self.deleteOriginals, let o = original(of: url, index: &index) { remove(o, permanently: permanently) }
+            remove(url, permanently: permanently)
+            Thumbs.cache.removeObject(forKey: url as NSURL)
+        }
+        reload()
+    }
+
     /// permanently: true deletes the files for good instead of moving them to the Trash.
     func clear(permanently: Bool) {
         var index: [Int: [URL]]?
@@ -152,7 +163,7 @@ enum Thumbs {
 
     static let cache: NSCache<NSURL, NSImage> = {
         let c = NSCache<NSURL, NSImage>()
-        c.countLimit = 60
+        c.countLimit = 16
         return c
     }()
     /// 2x the on-screen preview size (252 pt wide), no bigger.
@@ -196,6 +207,11 @@ struct ShotAction {
 final class ShotMenuView: NSView {
     let onClick: () -> Void
     var actions: [ShotAction] = [] { didSet { overlay.actions = actions } }
+    /// Multi-selection shared by all rows (nil = no selection circle).
+    var selection: HistorySelection? { didSet { selection?.register(self); refreshSelection() } }
+    var url: URL?
+    private let circle = SelectCircle()
+    private var circleFrame: NSRect { NSRect(x: previewFrame.minX + 6, y: previewFrame.maxY - 28, width: 22, height: 22) }
     private var hovered = false { didSet { needsDisplay = true } }
     private let overlay = ActionOverlay()
     private var showingActions = false {
@@ -204,17 +220,14 @@ final class ShotMenuView: NSView {
     static let width: CGFloat = 280, previewH: CGFloat = 150
     private var previewFrame: NSRect { NSRect(x: 14, y: 26, width: Self.width - 28, height: Self.previewH) }
 
-    init(image: NSImage?, title: String, badge: String? = nil, onClick: @escaping () -> Void) {
+    /// The preview is decoded only when the row is actually drawn on screen (not for rows scrolled out of view),
+    /// and drawn straight into the menu: no extra image view or layer copy per row.
+    private let imageURL: URL
+
+    init(url: URL, title: String, badge: String? = nil, onClick: @escaping () -> Void) {
         self.onClick = onClick
+        self.imageURL = url
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: Self.previewH + 34))
-        let iv = NSImageView(frame: previewFrame)
-        iv.image = image
-        iv.imageScaling = .scaleProportionallyUpOrDown
-        iv.wantsLayer = true
-        iv.layer?.cornerRadius = 6
-        iv.layer?.masksToBounds = true
-        iv.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.15).cgColor
-        addSubview(iv)
         if let badge {  // video: duration pill in the corner of the preview
             let pill = NSTextField(labelWithString: badge)
             pill.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
@@ -227,6 +240,9 @@ final class ShotMenuView: NSView {
             pill.frame = NSRect(x: previewFrame.maxX - w - 6, y: previewFrame.minY + 6, width: w, height: 18)
             addSubview(pill)
         }
+        circle.frame = circleFrame
+        circle.isHidden = true
+        addSubview(circle)
         overlay.frame = previewFrame
         overlay.isHidden = true
         addSubview(overlay)
@@ -247,9 +263,28 @@ final class ShotMenuView: NSView {
             NSColor.controlAccentColor.withAlphaComponent(0.35).setFill()
             NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 1), xRadius: 8, yRadius: 8).fill()
         }
+        guard dirtyRect.intersects(previewFrame) else { return }
+        NSGraphicsContext.saveGraphicsState()
+        let clip = NSBezierPath(roundedRect: previewFrame, xRadius: 6, yRadius: 6)
+        clip.addClip()
+        NSColor.black.withAlphaComponent(0.15).setFill()
+        clip.fill()
+        if let img = Thumbs.load(imageURL) {
+            let r = min(previewFrame.width / img.size.width, previewFrame.height / img.size.height)
+            let w = img.size.width * r, h = img.size.height * r
+            img.draw(in: NSRect(x: previewFrame.midX - w / 2, y: previewFrame.midY - h / 2, width: w, height: h))
+        }
+        NSGraphicsContext.restoreGraphicsState()
     }
-    override func mouseEntered(with e: NSEvent) { hovered = true }
-    override func mouseExited(with e: NSEvent) { hovered = false; showingActions = false }
+    func refreshSelection() {
+        let on = url.map { selection?.contains($0) ?? false } ?? false
+        circle.isSelected = on
+        // The circle shows on hover, and on every row once something is selected.
+        circle.isHidden = selection == nil || !(hovered || on || selection?.isActive == true)
+    }
+
+    override func mouseEntered(with e: NSEvent) { hovered = true; refreshSelection() }
+    override func mouseExited(with e: NSEvent) { hovered = false; showingActions = false; refreshSelection() }
     override func mouseMoved(with e: NSEvent) {
         guard showingActions else { return }
         overlay.hoverIndex = overlay.index(at: overlay.convert(e.locationInWindow, from: nil))
@@ -271,6 +306,12 @@ final class ShotMenuView: NSView {
                 showingActions = false
             }
             return
+        }
+        // Selecting: click the circle, ⌘-click, or any click once something is selected.
+        if let selection, let url,
+           circleFrame.insetBy(dx: -6, dy: -6).contains(convert(e.locationInWindow, from: nil))
+            || e.modifierFlags.contains(.command) || selection.isActive {
+            return selection.toggle(url)
         }
         closeMenu()
         onClick()

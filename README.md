@@ -26,7 +26,7 @@ ScreenClip is a tiny macOS app that runs quietly in the background. It has no Do
 | 📋 | **Auto-copy** | Every screenshot (⌘⇧3, ⌘⇧4, ⌘⇧5) goes straight to the clipboard. |
 | 📚 | **Burst mode** | Take several screenshots less than 8 seconds apart and one ⌘V pastes them all, or as a single grid image. |
 | 🎥 | **Screen recording** | Press **⌘⇧7** to start recording the screen, again to stop. The video goes to your clipboard (paste it with ⌘V) and to the history. |
-| 🕘 | **History** | A submenu shows your last 30 screenshots with a large preview. Click one to copy it again, or right-click it to AirDrop it, show it in Finder, open or delete it. |
+| 🕘 | **History** | A submenu shows your last 30 screenshots with a large preview. Click one to copy it again, or right-click it to AirDrop it, show it in Finder, open or delete it, or select several to copy or delete them at once. |
 | ⚡ | **Thumbnail on/off** | Show or hide the macOS corner thumbnail. Hiding it makes copying instant (it delays saving by about 5 seconds). |
 | 🗑️ | **Delete After Copying** | Moves the file to the Trash once copied, so your Desktop stays clean. |
 | 🚀 | **Launch at Login** | ScreenClip starts with your Mac. |
@@ -145,6 +145,7 @@ Open **Settings…** from the menu (or open ScreenClip again from your Applicati
 - Tick **Skip Trash (Delete Permanently)** right below it to delete them for good instead. ScreenClip asks for confirmation first, since this can't be undone.
 - **Also delete the original screenshots** (on by default): clearing the history, or deleting a screenshot from it, also removes the original screenshot file from your Desktop. Only files macOS tagged as screenshots are touched.
 - **Right-click** (or Control-click) a screenshot to show quick actions over its preview: **Copy**, **Open**, **Finder**, **AirDrop** and **Delete**.
+- **Select several** screenshots: click the ◯ in the corner of a preview (or ⌘-click it). Once one is selected, clicking other screenshots adds them to the selection. The bar at the top then lets you **Copy** them all (one ⌘V pastes them all, oldest first) or **Delete** them. **Select All** ticks every screenshot shown.
 - At the bottom of the submenu: **Open History Folder**.
 
 ## ⚙️ How it works
